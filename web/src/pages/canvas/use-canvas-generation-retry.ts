@@ -554,12 +554,19 @@ export function useCanvasGenerationRetry({
                     );
                     // 重新生成也必须走 LL2 直连；走回后端会再次触发参考图上传对象存储。
                     if (isLL2CanvasVideoModel(generationConfig)) {
+                        const effectiveOperation = node.metadata?.videoEditOperation === "reference_to_video" && (videoContext?.referenceImages.length || 0) > 0 ? ("reference_to_video" as const) : videoGenerationMetadata.videoEditOperation;
+                        const baseSubmitted = `${generationConfig.vquality} · ${generationConfig.videoSeconds} 秒`;
                         const done = await runLL2CanvasVideo({
                             config: generationConfig,
                             prompt: mediaPrompt,
                             referenceImages: videoContext?.referenceImages || [],
                             referenceVideos: videoContext?.referenceVideos || [],
+                            referenceAudios: videoContext?.referenceAudios || [],
+                            videoEditOperation: effectiveOperation,
+                            videoStartFrameNodeId: effectiveOperation === "reference_to_video" ? undefined : videoGenerationMetadata.videoStartFrameNodeId,
+                            videoEndFrameNodeId: effectiveOperation === "reference_to_video" ? undefined : videoGenerationMetadata.videoEndFrameNodeId,
                             signal: controller.signal,
+                            onSubmittedSummary: (summary) => setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, ll2Submitted: `${baseSubmitted} · ${summary}` } } : item))),
                             onStage: (detail) => setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, ll2Stage: detail } } : item))),
                             onTaskId: (taskId) => setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, ll2TaskId: taskId } } : item))),
                             onHdTaskId: (taskId) => setNodes((current) => current.map((item) => (item.id === node.id ? { ...item, metadata: { ...item.metadata, ll2HdTaskId: taskId } } : item))),

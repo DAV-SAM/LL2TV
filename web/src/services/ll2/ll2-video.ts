@@ -59,6 +59,7 @@ export type LL2VideoResult = {
     prompt: string;
     seconds: number;
     chargedSeconds: number;
+    inputImageCount?: number;
     resolution: string;
     ratio: string;
     estimateCNY: number;
@@ -361,6 +362,7 @@ async function waitForLL2Video(input: {
                 prompt,
                 seconds,
                 chargedSeconds: billedSeconds,
+                ...(queried.inputImageCount ? { inputImageCount: queried.inputImageCount } : {}),
                 resolution,
                 ratio,
                 estimateCNY: estimate.amount,

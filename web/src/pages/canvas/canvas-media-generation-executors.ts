@@ -46,7 +46,11 @@ export async function executeVideoGeneration({
     const videoId = reuseSourceNode ? nodeId : nanoid();
     const versionRootId = isExistingVideoNode && sourceNode ? sourceNode.metadata?.versionOfNodeId || sourceNode.id : undefined;
     const parent = sourceNode?.position || { x: 0, y: 0 };
-    const videoGenerationMetadata = buildVideoGenerationMetadata(sourceNode, generationContext, generationConfig);
+    const rawVideoGenerationMetadata = buildVideoGenerationMetadata(sourceNode, generationContext, generationConfig);
+    const videoGenerationMetadata =
+        sourceNode?.metadata?.videoEditOperation === "reference_to_video" && generationContext.referenceImages.length > 0
+            ? { ...rawVideoGenerationMetadata, videoEditOperation: "reference_to_video" as const, videoStartFrameNodeId: undefined, videoEndFrameNodeId: undefined }
+            : rawVideoGenerationMetadata;
     // 原位重新生成沿用用户起的名称（命名标记随旧 metadata 一起保留）；新建的结果节点仍按提示词命名。
     const keptVideoTitle = reuseSourceNode ? manualNodeTitle(sourceNode) : undefined;
     const videoNode: CanvasNodeData = {
@@ -119,13 +123,19 @@ export async function executeVideoGeneration({
     startGenerationRequest(videoId, nodeId, nodeId, controller);
     // LL2 直连：和首页「一句话想法」走同一条客户端链路（含提示词优化 / 超分），不走后端任务。
     if (isLL2CanvasVideoModel(generationConfig)) {
+        const baseSubmitted = `${generationConfig.vquality} · ${generationConfig.videoSeconds} 秒`;
         try {
             const done = await runLL2CanvasVideo({
                 config: generationConfig,
                 prompt: effectivePrompt,
                 referenceImages: generationContext.referenceImages,
                 referenceVideos: generationContext.referenceVideos,
+                referenceAudios: generationContext.referenceAudios,
+                videoEditOperation: videoGenerationMetadata.videoEditOperation,
+                videoStartFrameNodeId: videoGenerationMetadata.videoStartFrameNodeId,
+                videoEndFrameNodeId: videoGenerationMetadata.videoEndFrameNodeId,
                 signal: controller.signal,
+                onSubmittedSummary: (summary) => setNodes((current) => current.map((node) => (node.id === videoId ? { ...node, metadata: { ...node.metadata, ll2Submitted: `${baseSubmitted} · ${summary}` } } : node))),
                 // 把「排队 / 生成 / 超分 / 取回」写回节点，避免 LL2 已出片而画布只显示转圈。
                 onStage: (detail) => setNodes((current) => current.map((node) => (node.id === videoId ? { ...node, metadata: { ...node.metadata, ll2Stage: detail } } : node))),
                 onTaskId: (taskId) => setNodes((current) => current.map((node) => (node.id === videoId ? { ...node, metadata: { ...node.metadata, ll2TaskId: taskId } } : node))),
@@ -141,9 +151,7 @@ export async function executeVideoGeneration({
                                   status: NODE_STATUS_SUCCESS,
                                   content: done.content,
                                   storageKey: done.storageKey,
-                                  ...(done.posterUrl
-                                      ? { videoPreview: { content: done.posterUrl, width: done.width || 1280, height: done.height || 720 } }
-                                      : {}),
+                                  ...(done.posterUrl ? { videoPreview: { content: done.posterUrl, width: done.width || 1280, height: done.height || 720 } } : {}),
                                   durationMs: done.durationMs,
                                   naturalWidth: done.width,
                                   naturalHeight: done.height,

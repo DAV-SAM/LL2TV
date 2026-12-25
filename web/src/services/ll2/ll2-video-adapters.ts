@@ -37,6 +37,8 @@ export type LL2QueriedTask = {
     /** artifact 相对路径要走 Bearer 下载，不能直接 <video src>。 */
     requiresAuth?: boolean;
     chargedSeconds: number;
+    /** 网关回报的实际输入图片数（H3 usage.input_image_count）。 */
+    inputImageCount?: number;
     errorCode: string;
     errorMessage: string;
 };
@@ -113,6 +115,7 @@ const h3Adapter: LL2VideoAdapter = {
             status: String(task.status || "").toLowerCase(),
             url: ll2TextOf(task.content, "url") || ll2TextOf(task, "video_url", "result_url", "url"),
             chargedSeconds: Number(usage.total_seconds ?? usage.output_seconds ?? task.duration ?? 0) || 0,
+            inputImageCount: Number(usage.input_image_count ?? 0) || 0,
             errorCode: ll2TextOf(task.error, "code") || ll2TextOf(task, "error_code"),
             errorMessage: ll2TextOf(task.error, "message") || ll2TextOf(task, "fail_reason", "error_message"),
         };

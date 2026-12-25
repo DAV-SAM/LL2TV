@@ -43,8 +43,13 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
 
     const setFrame = (key: "videoStartFrameNodeId" | "videoEndFrameNodeId", value: string) => {
         const next = value === EMPTY_FRAME_VALUE ? undefined : value;
-        onMetadataChange(key === "videoStartFrameNodeId" ? { videoStartFrameNodeId: next } : { videoEndFrameNodeId: next });
+        const patch: Partial<CanvasNodeMetadata> = key === "videoStartFrameNodeId" ? { videoStartFrameNodeId: next } : { videoEndFrameNodeId: next };
+        if (next && metadata?.videoEditOperation === "reference_to_video") patch.videoEditOperation = "image_to_video";
+        onMetadataChange(patch);
     };
+
+    const hasExplicitFrames = Boolean(metadata?.videoStartFrameNodeId || metadata?.videoEndFrameNodeId);
+    const isMultiReference = frameOptions.length >= 2 && (metadata?.videoEditOperation === "reference_to_video" || (frameOptions.length >= 3 && !hasExplicitFrames));
 
     if (referenceMode === "all") {
         const summary = referenceSummary
@@ -52,7 +57,9 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
                   referenceSummary.imageCount ? t("canvasC.videoPromptTools.imageCount", { count: referenceSummary.imageCount }) : "",
                   referenceSummary.videoCount ? t("canvasC.videoPromptTools.videoCount", { count: referenceSummary.videoCount }) : "",
                   referenceSummary.audioCount ? t("canvasC.videoPromptTools.audioCount", { count: referenceSummary.audioCount }) : "",
-              ].filter(Boolean).join(" · ")
+              ]
+                  .filter(Boolean)
+                  .join(" · ")
             : "";
         return (
             <div
@@ -73,14 +80,47 @@ export function CanvasVideoPromptTools({ metadata, frameOptions, onMetadataChang
     if (!frameOptions.length) return null;
 
     return (
-        <div
-            className="grid min-w-0 grid-cols-2 items-center gap-1"
-            data-canvas-no-zoom
-            onMouseDown={(event) => event.stopPropagation()}
-            onPointerDown={(event) => event.stopPropagation()}
-        >
-            <FrameMenu label={t("canvasC.videoPromptTools.startFrame")} value={startFrame} options={frameOptions} theme={theme} onChange={(value) => setFrame("videoStartFrameNodeId", value)} />
-            <FrameMenu label={t("canvasC.videoPromptTools.endFrame")} value={endFrame} options={frameOptions} theme={theme} onChange={(value) => setFrame("videoEndFrameNodeId", value)} />
+        <div className="flex min-w-0 flex-col gap-1" data-canvas-no-zoom onMouseDown={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+            {frameOptions.length >= 2 ? (
+                <div className="grid min-w-0 grid-cols-2 items-center gap-1">
+                    <button
+                        type="button"
+                        aria-pressed={isMultiReference}
+                        className="inline-flex h-6 min-w-0 items-center justify-center rounded-[var(--dock-item-radius)] px-2 transition"
+                        style={{
+                            ...CONTROL_TEXT_STYLE,
+                            background: isMultiReference ? theme.toolbar.activeBg : "transparent",
+                            color: isMultiReference ? theme.toolbar.activeText : theme.node.muted,
+                        }}
+                        onClick={() => onMetadataChange({ videoEditOperation: "reference_to_video", videoStartFrameNodeId: undefined, videoEndFrameNodeId: undefined })}
+                    >
+                        <span className="truncate">多参考（{frameOptions.length} 图）</span>
+                    </button>
+                    <button
+                        type="button"
+                        aria-pressed={!isMultiReference}
+                        className="inline-flex h-6 min-w-0 items-center justify-center rounded-[var(--dock-item-radius)] px-2 transition"
+                        style={{
+                            ...CONTROL_TEXT_STYLE,
+                            background: !isMultiReference ? theme.toolbar.activeBg : "transparent",
+                            color: !isMultiReference ? theme.toolbar.activeText : theme.node.muted,
+                        }}
+                        onClick={() => onMetadataChange({ videoEditOperation: "image_to_video" })}
+                    >
+                        <span className="truncate">首尾帧</span>
+                    </button>
+                </div>
+            ) : null}
+            {isMultiReference ? (
+                <div className="truncate px-2 py-0.5 text-[var(--fs-micro)]" style={{ color: theme.node.muted }}>
+                    全部 {frameOptions.length} 张图均作为参考图提交（用 @图片1、@图片2 指定画面）
+                </div>
+            ) : (
+                <div className="grid min-w-0 grid-cols-2 items-center gap-1">
+                    <FrameMenu label={t("canvasC.videoPromptTools.startFrame")} value={startFrame} options={frameOptions} theme={theme} onChange={(value) => setFrame("videoStartFrameNodeId", value)} />
+                    <FrameMenu label={t("canvasC.videoPromptTools.endFrame")} value={endFrame} options={frameOptions} theme={theme} onChange={(value) => setFrame("videoEndFrameNodeId", value)} />
+                </div>
+            )}
         </div>
     );
 }
@@ -89,19 +129,7 @@ function FrameMenu({ label, value, options, theme, onChange }: { label: string; 
     const { t } = useTranslation();
     const selected = options.find((item) => item.nodeId === value);
     const items = [{ value: EMPTY_FRAME_VALUE, label: t("canvasC.videoPromptTools.none") }, ...options.map((option) => ({ value: option.nodeId, label: `${option.label} · ${option.title}`, previewUrl: option.previewUrl }))];
-    return (
-        <CompactMenuButton
-            theme={theme}
-            title={label}
-            label={selected?.label || label}
-            icon={<ImageIcon className="size-3.5 shrink-0 opacity-90" />}
-            value={value}
-            items={items}
-            menuWidth={220}
-            maxMenuHeight={208}
-            onSelect={onChange}
-        />
-    );
+    return <CompactMenuButton theme={theme} title={label} label={selected?.label || label} icon={<ImageIcon className="size-3.5 shrink-0 opacity-90" />} value={value} items={items} menuWidth={220} maxMenuHeight={208} onSelect={onChange} />;
 }
 
 function CompactMenuButton({
